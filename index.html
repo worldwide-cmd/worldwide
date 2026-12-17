@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WORLDWIDE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0a;color:#f5f5f2;font-family:Arial,Helvetica,sans-serif}
+body.white{background:#f5f5f2;color:#0a0a0a}header{position:sticky;top:12px;margin:12px;padding:14px 18px;border-radius:999px;background:rgba(255,255,255,.08);backdrop-filter:blur(18px);display:flex;justify-content:space-between;align-items:center;z-index:5}
+button,input,select,textarea{font:inherit;border-radius:999px;padding:12px 16px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit}
+button{background:#d90429;color:white;border:0;cursor:pointer}.ghost{background:transparent;color:inherit;border:1px solid rgba(255,255,255,.3)}
+.hero{margin:12px;border-radius:36px;overflow:hidden;background:#7a0016;min-height:62vh;display:flex;align-items:end;padding:28px}
+.hero h1{font-size:clamp(52px,13vw,150px);line-height:.85;margin:0;letter-spacing:-.05em;color:white}
+.join{max-width:520px;margin:18px auto;padding:16px;border-radius:28px;background:rgba(255,255,255,.08);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.2);text-align:center}
+.join form{display:flex;gap:8px}.join input{flex:1;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:12px}@media(max-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{border-radius:28px;overflow:hidden;background:rgba(255,255,255,.06)}.card img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:#222}
+.card div{padding:14px}.price{color:#ff3355;font-weight:bold}del{opacity:.5}
+#admin{display:none;padding:16px;max-width:760px;margin:auto}#admin form{display:grid;gap:10px}textarea{border-radius:20px}
+.note{opacity:.75;font-size:14px}footer{padding:30px;text-align:center;opacity:.7}
+</style></head><body>
+<header><button class="ghost" onclick="document.getElementById('shop').scrollIntoView()">menu</button><strong id="logo">WORLDWIDE</strong><span><button class="ghost" onclick="document.body.classList.toggle('white')">black|white</button> <button class="ghost">bag <span id="bag">0</span></button></span></header>
+<section class="hero"><div><p>drop 001 · nigeria</p><h1>WORLD<br>WIDE</h1></div></section>
+<section class="join"><strong>join the list</strong><p class="note">first access, drop 001</p><form onsubmit="joinList(event)"><input id="email" type="email" required placeholder="your email"><button>join</button></form><p id="joinMsg"></p></section>
+<main id="shop"><h2 style="padding:0 16px">shop</h2><div class="grid" id="grid">loading products from cloud…</div></main>
+<section id="admin"><h2>admin</h2><p id="cloud" class="note">cloud: checking…</p>
+<form onsubmit="saveProduct(event)"><input id="pname" required placeholder="product name"><input id="pprice" required type="number" placeholder="price ₦"><input id="pdiscount" type="number" value="0" placeholder="discount %"><input id="pqty" type="number" value="10" placeholder="quantity"><input id="psizes" value="S,M,L,XL" placeholder="sizes"><textarea id="pdesc" placeholder="description"></textarea><button>add product to cloud</button></form>
+<div id="adminList"></div></section>
+<footer>worldwide · no restocks</footer>
+<script>
+const SUPABASE_URL='https://hbmwerjzrlxwysrrernc.supabase.co';
+const SUPABASE_KEY='sb_publishable_QdVZkCTtfiUZ_0a130G8aQ_L8kWoLM0';
+const H={'apikey':SUPABASE_KEY,'Content-Type':'application/json'};
+let products=[];
+async function load(){
+ try{
+  const r=await fetch(SUPABASE_URL+'/rest/v1/worldwide_products?select=*',{headers:H});
+  const rows=await r.json();
+  if(!r.ok) throw new Error(JSON.stringify(rows));
+  products=rows.filter(x=>!x.id.startsWith('__')).map(x=>({id:x.id,...x.data}));
+  document.getElementById('cloud').textContent='cloud: connected · '+products.length+' products in supabase';
+  render();
+ }catch(e){document.getElementById('cloud').textContent='cloud error: '+e.message;document.getElementById('grid').textContent='could not load cloud products';}
+}
+function money(n){return '₦'+Number(n||0).toLocaleString()}
+function render(){
+ document.getElementById('grid').innerHTML=products.length?products.map(p=>{
+  const sale=Math.round(p.price*(100-(p.discount||0))/100);
+  return `<article class="card"><img alt="" src="${p.image||''}"><div><strong>${p.name}</strong><p class="price">${p.discount?`<del>${money(p.price)}</del> `:''}${money(sale)}</p><p class="note">${p.quantity<=0?'sold out':p.quantity<5?'low stock':'in stock'} · ${p.sizes||''}</p><button ${p.quantity<=0?'disabled':''} onclick="addBag()">add to bag</button></div></article>`}).join(''):'no products yet — open admin and add one';
+ document.getElementById('adminList').innerHTML=products.map(p=>`<p>${p.name} · ${money(p.price)} · qty ${p.quantity} <button class="ghost" onclick="delProduct('${p.id}')">delete</button></p>`).join('');
+}
+let bag=0;function addBag(){bag++;document.getElementById('bag').textContent=bag}
+async function upsert(id,data){
+ const r=await fetch(SUPABASE_URL+'/rest/v1/worldwide_products?on_conflict=id',{method:'POST',headers:{...H,'Prefer':'resolution=merge-duplicates,return=representation'},body:JSON.stringify({id,data})});
+ if(!r.ok) throw new Error(await r.text());
+}
+async function saveProduct(e){e.preventDefault();
+ const p={name:pname.value,price:+pprice.value,discount:+pdiscount.value,quantity:+pqty.value,sizes:psizes.value,description:pdesc.value,image:''};
+ try{await upsert('p-'+Date.now(),p);alert('saved to your supabase cloud');load()}catch(err){alert('cloud error: '+err.message)}
+}
+async function delProduct(id){
+ await fetch(SUPABASE_URL+'/rest/v1/worldwide_products?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:H});load();
+}
+async function joinList(e){e.preventDefault();
+ try{await upsert('__email-'+Date.now(),{email:email.value});joinMsg.textContent="you're in. watch your inbox."}catch(err){joinMsg.textContent='error: '+err.message}
+}
+let taps=0,timer;document.getElementById('logo').onclick=()=>{taps++;clearTimeout(timer);timer=setTimeout(()=>taps=0,1500);if(taps>=5){taps=0;const a=document.getElementById('admin');a.style.display='block';a.scrollIntoView()}};
+load();
+</script></body></html>
